@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#3b7ef0">
+<title>刷题练习</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ============ 首页 ============ -->
+  <section id="screen-home" class="screen active">
+    <header class="home-head">
+      <div class="home-head-row">
+        <h1>刷题练习</h1>
+        <button id="btn-settings" class="icon-btn icon-btn--light" aria-label="设置">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+        </button>
+      </div>
+      <p class="home-sub">选择练习模式与题量，开始你的专项训练</p>
+    </header>
+
+    <div class="home-body">
+
+      <!-- 断点续做 -->
+      <div class="resume-bar" id="resume-bar" hidden>
+        <div class="resume-info">
+          <b>未完成的练习</b>
+          <span id="resume-meta"></span>
+        </div>
+        <div class="resume-actions">
+          <button id="btn-resume-drop" class="mini-btn">放弃</button>
+          <button id="btn-resume-go" class="mini-btn mini-btn--primary">继续</button>
+        </div>
+      </div>
+
+      <div class="section-label">
+        练习模式
+        <span class="count-hint">右上角为「已答对/总数」</span>
+      </div>
+      <div class="mode-grid" id="mode-grid">
+        <button class="mode-card" data-mode="single">
+          <span class="mode-icon mode-icon--single">单</span>
+          <span class="mode-name">单选题</span>
+          <span class="mode-desc">四选一，考察精确判断</span>
+          <span class="mode-progress" data-progress="single"><b>0</b>/0</span>
+        </button>
+        <button class="mode-card" data-mode="multiple">
+          <span class="mode-icon mode-icon--multiple">多</span>
+          <span class="mode-name">多选题</span>
+          <span class="mode-desc">两项及以上，漏选错选均不得分</span>
+          <span class="mode-progress" data-progress="multiple"><b>0</b>/0</span>
+        </button>
+        <button class="mode-card" data-mode="judge">
+          <span class="mode-icon mode-icon--judge">判</span>
+          <span class="mode-name">判断题</span>
+          <span class="mode-desc">对错二选一，快速检验掌握度</span>
+          <span class="mode-progress" data-progress="judge"><b>0</b>/0</span>
+        </button>
+        <button class="mode-card" data-mode="random">
+          <span class="mode-icon mode-icon--random">随</span>
+          <span class="mode-name">随机练习</span>
+          <span class="mode-desc">三种题型混合抽取</span>
+          <span class="mode-progress" data-progress="random"><b>0</b>/0</span>
+        </button>
+        <button class="mode-card mode-card--wide" data-mode="wrong" id="mode-wrong">
+          <span class="mode-icon mode-icon--wrong">错</span>
+          <span class="mode-copy">
+            <span class="mode-name">错题本</span>
+            <span class="mode-desc" id="wrong-desc">暂无错题，答错的题会自动收录</span>
+          </span>
+          <span class="mode-count" id="wrong-count">0</span>
+        </button>
+      </div>
+
+      <div class="section-label">
+        题目数量
+        <span class="count-hint">可自定义 1 – 100 题</span>
+      </div>
+      <div class="count-box">
+        <div class="count-row">
+          <input type="range" id="count-range" min="1" max="100" step="1" value="10">
+          <input type="number" id="count-input" min="1" max="100" step="1" value="10" inputmode="numeric">
+        </div>
+        <div class="count-presets" id="count-presets">
+          <button data-count="5">5</button>
+          <button data-count="10">10</button>
+          <button data-count="20">20</button>
+          <button data-count="50">50</button>
+          <button data-count="100">100</button>
+        </div>
+      </div>
+
+      <div class="bank-stat" id="bank-stat"></div>
+    </div>
+
+    <footer class="home-foot">
+      <button id="btn-start" class="btn btn--primary btn--block">开始练习</button>
+    </footer>
+  </section>
+
+  <!-- ============ 答题页 ============ -->
+  <section id="screen-quiz" class="screen">
+    <header class="quiz-topbar">
+      <button id="btn-quit" class="icon-btn" aria-label="退出练习">✕</button>
+      <div class="quiz-timer" id="quiz-timer">00:00</div>
+      <button id="btn-sheet" class="icon-btn" aria-label="答题卡">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+          <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="quiz-progress">
+      <div class="quiz-progress-text">
+        <span id="quiz-title">专项练习</span>
+        <span id="quiz-index">1/10</span>
+      </div>
+      <div class="quiz-progress-bar"><i id="quiz-progress-fill"></i></div>
+    </div>
+
+    <main class="quiz-scroll" id="quiz-scroll">
+      <div class="q-type-tag" id="q-type-tag">单选题</div>
+      <div class="q-stem" id="q-stem"></div>
+      <div class="q-options" id="q-options"></div>
+      <div class="q-hint" id="q-hint"></div>
+    </main>
+
+    <footer class="quiz-footer">
+      <button id="btn-prev" class="btn btn--ghost">上一题</button>
+      <button id="btn-next" class="btn btn--primary">下一题</button>
+    </footer>
+  </section>
+
+  <!-- ============ 结果页 ============ -->
+  <section id="screen-result" class="screen">
+    <header class="result-head">
+      <button id="btn-result-back" class="icon-btn result-back" aria-label="返回">‹</button>
+      <div class="result-score">
+        <span id="result-correct">0</span><span class="result-score-total">/<span id="result-total">0</span></span>
+      </div>
+      <div class="result-meta">
+        <span>正确率 <b id="result-rate">0%</b></span>
+        <span class="dot">·</span>
+        <span>用时 <b id="result-time">00:00</b></span>
+      </div>
+      <div class="result-wrong-note" id="result-wrong-note" hidden></div>
+    </header>
+
+    <main class="result-scroll" id="result-list"></main>
+  </section>
+
+  <!-- ============ 设置页 ============ -->
+  <section id="screen-settings" class="screen">
+    <header class="page-head">
+      <button id="btn-settings-back" class="icon-btn" aria-label="返回">‹</button>
+      <h2>设置</h2>
+    </header>
+
+    <main class="settings-scroll">
+
+      <div class="section-label">正确率</div>
+      <div class="stat-card">
+        <div class="stat-total">
+          <div class="stat-pct" id="stat-total-pct">—</div>
+          <div class="stat-total-meta">
+            <b id="stat-total-label">还没有练习记录</b>
+            <span id="stat-total-sub">做完一套题后这里会显示统计</span>
+          </div>
+        </div>
+        <div class="stat-rows" id="stat-rows"></div>
+        <div class="stat-time">
+          <span class="stat-time-label">累计做题用时</span>
+          <b class="stat-time-value" id="stat-total-time">—</b>
+          <span class="stat-time-sub" id="stat-time-sub">做完练习后这里会累计</span>
+        </div>
+      </div>
+
+      <div class="section-label">
+        题库
+        <span class="count-hint">勾选参与练习的范围</span>
+      </div>
+      <div class="bank-list" id="bank-list"></div>
+      <div class="bank-actions">
+        <label class="btn btn--ghost btn--block" for="file-import">导入题库</label>
+        <input type="file" id="file-import" accept=".json,.csv,.txt,application/json,text/csv,text/plain" hidden>
+      </div>
+      <div class="settings-note">
+        支持 JSON（数组或 <code>{name, questions}</code>）与 CSV；字段兼容中文键名（题干/选项/答案/解析/题型）。
+      </div>
+
+      <div class="section-label">
+        练习历史
+        <button id="btn-clear-history" class="text-btn">清空</button>
+      </div>
+      <div class="history-list" id="history-list"></div>
+
+      <div class="section-label">偏好</div>
+      <div class="switch-list">
+        <label class="switch-row">
+          <span>选中答案后自动跳下一题<em>多选题与最后一题不会自动跳</em></span>
+          <input type="checkbox" id="opt-autonext">
+        </label>
+        <label class="switch-row">
+          <span>左右滑动切换题目<em>左滑下一题，右滑上一题</em></span>
+          <input type="checkbox" id="opt-swipe">
+        </label>
+      </div>
+
+      <div class="settings-note settings-note--foot">
+        所有数据保存在本机浏览器（localStorage），清除浏览器数据会一并清空。
+      </div>
+
+      <!-- ▼▼ 作者署名水印：把下面这行的 YOUR_NAME 换成你的名字即可 ▼▼ -->
+      <div class="watermark">by zyyjxy</div>
+      <!-- ▲▲ 只改上面这一处，其余不用动 ▲▲ -->
+
+    </main>
+  </section>
+
+  <!-- ============ 答题卡抽屉 ============ -->
+  <div id="sheet-mask" class="sheet-mask"></div>
+  <aside id="sheet" class="sheet">
+    <div class="sheet-head">
+      <span>答题卡</span>
+      <button id="btn-sheet-close" class="icon-btn" aria-label="关闭">✕</button>
+    </div>
+    <div class="sheet-stat" id="sheet-stat">已答 0 / 0</div>
+    <div class="sheet-legend">
+      <span><i class="lg lg--done"></i>已答</span>
+      <span><i class="lg lg--todo"></i>未答</span>
+      <span><i class="lg lg--now"></i>当前</span>
+    </div>
+    <div class="sheet-grid" id="sheet-grid"></div>
+    <div class="sheet-foot">
+      <button id="btn-submit" class="btn btn--primary btn--block">交卷</button>
+    </div>
+  </aside>
+
+</div>
+
+<script src="bank.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
