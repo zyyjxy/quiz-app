@@ -526,6 +526,134 @@
     try { localStorage.removeItem(K.resume); } catch (e) {}
   }
 
+  /* ---------------- 备份 / 跨设备迁移 ----------------
+   * 手机和电脑各自存在本机 localStorage 里，浏览器不会自动同步。
+   * 导出一份 JSON 带到另一台设备，「合并导入」或「覆盖导入」即可。
+   * -------------------------------------------------- */
+  var BACKUP_SCHEMA = 1;
+
+  function backupKeys() {
+    return [K.banks, K.sel, K.seen, K.correct, K.totalTime, K.stats,
+            K.history, K.settings, K.wrong, K.favorites, K.papers, K.resume];
+  }
+
+  function exportAll() {
+    var data = {};
+    backupKeys().forEach(function (k) {
+      var v = read(k, null);
+      if (v !== null && v !== undefined) data[k] = v;
+    });
+    return { app: 'quiz-app', schema: BACKUP_SCHEMA, exportedAt: Date.now(), data: data };
+  }
+
+  function backupStat() {
+    return {
+      wrong: wrong().length,
+      favorites: favorites().length,
+      history: history().length,
+      papers: customPapers().length,
+      banks: Math.max(0, seedBuiltin().length - 1),
+      seen: Object.keys(seen()).length,
+      totalTime: totalTime()
+    };
+  }
+
+  function unionList(a, b) {
+    var out = (Array.isArray(a) ? a.slice() : []);
+    (Array.isArray(b) ? b : []).forEach(function (x) {
+      if (out.indexOf(x) < 0) out.push(x);
+    });
+    return out;
+  }
+
+  function mergeStamps(a, b) {
+    var out = {};
+    [a, b].forEach(function (src) {
+      if (!src || typeof src !== 'object') return;
+      Object.keys(src).forEach(function (k) {
+        var t = Number(src[k]) || 0;
+        if (!out[k] || t > out[k]) out[k] = t;
+      });
+    });
+    return out;
+  }
+
+  function mergeStats(a, b) {
+    var out = {};
+    ['single', 'multiple', 'judge'].forEach(function (t) {
+      var x = (a && a[t]) || {}, y = (b && b[t]) || {};
+      out[t] = {
+        done: Math.max(Number(x.done) || 0, Number(y.done) || 0),
+        right: Math.max(Number(x.right) || 0, Number(y.right) || 0)
+      };
+    });
+    return out;
+  }
+
+  function mergeHistory(a, b) {
+    var map = {}, out = [];
+    (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).forEach(function (r) {
+      if (!r || !r.id || map[r.id]) return;
+      map[r.id] = 1;
+      out.push(r);
+    });
+    out.sort(function (x, y) { return (Number(y.at) || 0) - (Number(x.at) || 0); });
+    return out.slice(0, MAX_HISTORY);
+  }
+
+  function mergeBanks(a, b) {
+    var out = Array.isArray(a) ? a.slice() : [];
+    var ids = {};
+    out.forEach(function (x) { if (x && x.id) ids[x.id] = 1; });
+    (Array.isArray(b) ? b : []).forEach(function (x) {
+      if (!x || !x.id || isBuiltinId(x.id) || ids[x.id]) return;
+      ids[x.id] = 1;
+      out.push(x);
+    });
+    return out;
+  }
+
+  function mergePapers(a, b) {
+    var out = Array.isArray(a) ? a.slice() : [];
+    var ids = {};
+    out.forEach(function (x) { if (x && x.id) ids[x.id] = 1; });
+    (Array.isArray(b) ? b : []).forEach(function (x) {
+      if (!x || !x.id || ids[x.id]) return;
+      ids[x.id] = 1;
+      out.unshift(x);
+    });
+    return out.slice(0, MAX_PAPERS);
+  }
+
+  /**
+   * 导入备份。mode='merge' 取并集（重复导入不会翻倍），mode='replace' 整份覆盖。
+   * 返回导入后的本机数据规模。
+   */
+  function importAll(payload, mode) {
+    var src = (payload && payload.data) ? payload.data : payload;
+    if (!src || typeof src !== 'object') throw new Error('备份内容无法识别');
+
+    if (mode === 'replace') {
+      backupKeys().forEach(function (k) {
+        if (src[k] === undefined) return;
+        write(k, src[k]);
+      });
+      return backupStat();
+    }
+
+    write(K.wrong, unionList(wrong(), src[K.wrong]));
+    write(K.favorites, unionList(favorites(), src[K.favorites]));
+    write(K.seen, mergeStamps(seen(), src[K.seen]));
+    write(K.correct, mergeStamps(correct(), src[K.correct]));
+    write(K.stats, mergeStats(stats(), src[K.stats]));
+    write(K.history, mergeHistory(history(), src[K.history]));
+    write(K.papers, mergePapers(customPapers(), src[K.papers]));
+    write(K.banks, mergeBanks(read(K.banks, []), src[K.banks]));
+    write(K.totalTime, Math.max(totalTime(), Number(src[K.totalTime]) || 0));
+    write(K.sel, unionList(selectedIds(), src[K.sel]));
+    return backupStat();
+  }
+
   /* ---------------- 导出 ---------------- */
   global.Store = {
     KEYS: K,
@@ -662,6 +790,10 @@
 
     resume: resume,
     saveResume: saveResume,
-    clearResume: clearResume
+    clearResume: clearResume,
+
+    exportAll: exportAll,
+    importAll: importAll,
+    backupStat: backupStat
   };
 })(window);

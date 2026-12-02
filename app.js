@@ -1700,8 +1700,143 @@
   function renderSettings() {
     renderStats();
     renderBanks();
+    renderBackupStat();
     renderHistory();
     renderPrefs();
+  }
+
+  /* ---------------- 数据备份 / 跨设备同步 ----------------
+   * 手机和电脑的数据各自存在本机 localStorage，浏览器之间不会自动同步。
+   * 导出成一份 JSON 带到另一台设备，「合并导入」或「覆盖导入」即可。
+   * -------------------------------------------------- */
+  var backupMode = 'merge';
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function backupFileName() {
+    var d = new Date();
+    return '刷题备份-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) +
+      '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + '.json';
+  }
+
+  function backupText() { return JSON.stringify(Store.exportAll()); }
+
+  function renderBackupStat() {
+    var el = $('backup-stat');
+    if (!el) return;
+    var s = Store.backupStat();
+    el.innerHTML = '本机：错题 <b>' + s.wrong + '</b> · 收藏 <b>' + s.favorites + '</b>' +
+      ' · 历史 <b>' + s.history + '</b> 条 · 套卷 <b>' + s.papers + '</b> 套' +
+      ' · 导入题库 <b>' + s.banks + '</b> 个 · 已做 <b>' + s.seen + '</b> 题' +
+      ' · 用时 <b>' + fmtDuration(s.totalTime) + '</b>';
+  }
+
+  function showBackupText(text) {
+    var ta = $('backup-text');
+    if (!ta) return;
+    ta.hidden = false;
+    ta.value = text;
+    var btn = $('btn-backup-paste');
+    if (btn) btn.hidden = false;
+  }
+
+  function exportBackup() {
+    var text = backupText();
+    try {
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = backupFileName();
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(url); if (a.parentNode) a.parentNode.removeChild(a); }, 2000);
+      alert('已导出 ' + backupFileName() + '\n（iPhone 上会存进「文件」App 的下载目录）');
+    } catch (e) {
+      showBackupText(text);
+      alert('这台设备不支持直接下载，备份文本已填到下面，手动复制即可。');
+    }
+  }
+
+  function copyBackup() {
+    var text = backupText();
+    showBackupText(text);
+    var ta = $('backup-text');
+    if (ta) { ta.focus(); ta.select(); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        alert('备份文本已复制，粘到微信/备忘录/邮件里发到另一台设备即可。');
+      }, function () {
+        alert('备份文本已选中，长按「拷贝」即可。');
+      });
+    } else {
+      try { document.execCommand('copy'); alert('备份文本已复制。'); }
+      catch (e) { alert('备份文本已选中，长按「拷贝」即可。'); }
+    }
+  }
+
+  function applyBackup(text, mode) {
+    var payload;
+    try { payload = JSON.parse(String(text == null ? '' : text).trim()); }
+    catch (e) { alert('这段内容不是合法的 JSON，确认复制完整了吗？'); return false; }
+    var src = (payload && payload.data) ? payload.data : payload;
+    if (!src || typeof src !== 'object') { alert('备份内容无法识别。'); return false; }
+
+    var when = (payload && payload.exportedAt) ? fmtDate(new Date(payload.exportedAt)) : '未知时间';
+    var msg = (mode === 'replace')
+      ? '覆盖导入：用备份里的错题、收藏、历史、正确率、用时、套卷和导入题库替换本机。\n备份时间：' + when + '\n确定继续？'
+      : '合并导入：把备份里的记录并进本机（错题/收藏/历史取并集，重复导入不会翻倍）。\n备份时间：' + when + '\n确定继续？';
+    if (!window.confirm(msg)) return false;
+
+    try { Store.importAll(payload, mode); }
+    catch (e) { alert('导入失败：' + (e && e.message ? e.message : e)); return false; }
+
+    resetScopeCache();
+    refreshHome();
+    renderSettings();
+
+    var s = Store.backupStat();
+    alert((mode === 'replace' ? '已覆盖导入。' : '已合并导入。') +
+      '\n现在本机：错题 ' + s.wrong + ' 道、收藏 ' + s.favorites + ' 道、历史 ' + s.history +
+      ' 条、套卷 ' + s.papers + ' 套、导入题库 ' + s.banks + ' 个。');
+    return true;
+  }
+
+  function readBackupFile(file, mode) {
+    if (!file) return;
+    var fr = new FileReader();
+    fr.onload = function () { applyBackup(fr.result, mode); };
+    fr.onerror = function () { alert('读取文件失败，改用「复制备份文本」的方式试试。'); };
+    fr.readAsText(file);
+  }
+
+  function bindBackup() {
+    var ex = $('btn-backup-export');
+    if (ex) ex.addEventListener('click', exportBackup);
+
+    var cp = $('btn-backup-copy');
+    if (cp) cp.addEventListener('click', copyBackup);
+
+    var file = $('file-backup');
+    var pick = function (mode) {
+      backupMode = mode;
+      if (file) file.click();
+    };
+    var mg = $('btn-backup-merge');
+    if (mg) mg.addEventListener('click', function () { pick('merge'); });
+    var rp = $('btn-backup-replace');
+    if (rp) rp.addEventListener('click', function () { pick('replace'); });
+
+    if (file) file.addEventListener('change', function () {
+      readBackupFile(file.files && file.files[0], backupMode);
+      file.value = '';
+    });
+
+    var paste = $('btn-backup-paste');
+    if (paste) paste.addEventListener('click', function () {
+      var ta = $('backup-text');
+      applyBackup(ta ? ta.value : '', backupMode);
+    });
   }
 
   /* ---------------- 题库导入 ---------------- */
@@ -1937,6 +2072,7 @@
     });
 
     bindImport();
+    bindBackup();
     bindSwipe();
 
     window.addEventListener('pagehide', saveResume);

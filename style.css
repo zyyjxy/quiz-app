@@ -1104,7 +1104,38 @@ input[type="range"]::-moz-range-thumb {
   gap: 10px;
 }
 
-.paper-card {
+.backup-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+  }
+  .backup-stat {
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .backup-stat b { color: var(--text); font-weight: 600; }
+  .backup-row { display: flex; gap: 10px; }
+  .backup-row .btn { flex: 1; }
+  .backup-text {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--bg);
+    color: var(--text);
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    resize: vertical;
+    word-break: break-all;
+  }
+
+  .paper-card {
   display: flex;
   flex-direction: column;
   gap: 5px;

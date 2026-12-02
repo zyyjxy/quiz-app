@@ -297,6 +297,29 @@
       </div>
 
       <div class="section-label">
+        数据备份与同步
+        <span class="count-hint">手机与电脑之间搬家</span>
+      </div>
+      <div class="backup-card">
+        <div class="backup-stat" id="backup-stat">—</div>
+        <div class="backup-row">
+          <button id="btn-backup-export" class="btn btn--ghost">导出备份文件</button>
+          <button id="btn-backup-copy" class="btn btn--ghost">复制备份文本</button>
+        </div>
+        <div class="backup-row">
+          <button id="btn-backup-merge" class="btn btn--ghost">合并导入</button>
+          <button id="btn-backup-replace" class="btn btn--ghost">覆盖导入</button>
+        </div>
+        <input type="file" id="file-backup" accept=".json,application/json,text/plain" hidden>
+        <textarea id="backup-text" class="backup-text" rows="5" spellcheck="false"
+          placeholder="导出的备份文本会出现在这里；也可以把另一台设备传来的备份文本粘进来，再点下面的「从文本导入」。" hidden></textarea>
+        <button id="btn-backup-paste" class="btn btn--ghost btn--block" hidden>从文本导入</button>
+      </div>
+      <div class="settings-note">
+        备份含错题、收藏、练习历史、正确率、累计用时、自定义套卷和导入的题库。<b>合并导入</b>取两边并集，重复导入不会翻倍；<b>覆盖导入</b>会用备份替换本机这些记录（偏好设置与断点续做不受影响）。
+      </div>
+
+      <div class="section-label">
         练习历史
         <button id="btn-clear-history" class="text-btn">清空</button>
       </div>

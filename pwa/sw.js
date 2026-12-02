@@ -9,7 +9,7 @@
  *
  * 升级内容后想强制刷新，把 VERSION 改一下即可（旧缓存会在 activate 阶段清掉）。
  */
-const VERSION = 'quiz-pwa-v1';
+const VERSION = 'quiz-pwa-v2';
 const CACHE = VERSION;
 
 const CORE = [
