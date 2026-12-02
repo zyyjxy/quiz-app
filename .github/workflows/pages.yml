@@ -61,8 +61,12 @@ jobs:
           test -f icon-180.png
           ls -la
 
+      # enablement: true —— 仓库还没开 Pages 时，由这个 action 自动创建
+      # （需要 pages: write 权限，本工作流已声明）
       - name: 配置 Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - name: 上传站点
         uses: actions/upload-pages-artifact@v3
