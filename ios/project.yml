@@ -1,0 +1,68 @@
+name: QuizApp
+options:
+  bundleIdPrefix: com.zyyjxy
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  generateEmptyDirectories: false
+
+settings:
+  base:
+    MARKETING_VERSION: "1.8"
+    CURRENT_PROJECT_VERSION: "9"
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    # 工程里不写死团队，签名相关全部交给 CI / 本地命令行参数注入。
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  QuizApp:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      # Swift 源码、Assets.xcassets；Info.plist 由 INFOPLIST_FILE 指定，
+      # 这里必须排除，否则会同时进 Copy Bundle Resources 触发
+      # "Multiple commands produce .../Info.plist"。
+      - path: QuizApp
+        excludes:
+          - "www"
+          - "Info.plist"
+      # www 以 folder reference 方式整目录进 Bundle，
+      # 运行时由 LocalHTTPServer 从 Bundle.main/www 提供静态文件。
+      - path: QuizApp/www
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: QuizApp
+        PRODUCT_BUNDLE_IDENTIFIER: com.zyyjxy.quiz
+        INFOPLIST_FILE: QuizApp/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_EMIT_LOC_STRINGS: YES
+      configs:
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+          ONLY_ACTIVE_ARCH: YES
+        Release:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          SWIFT_COMPILATION_MODE: wholemodule
+          VALIDATE_PRODUCT: YES
+
+schemes:
+  QuizApp:
+    build:
+      targets:
+        QuizApp: all
+    run:
+      config: Debug
+    archive:
+      config: Release

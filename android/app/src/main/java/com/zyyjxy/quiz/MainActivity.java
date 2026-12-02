@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Window;
+import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -28,17 +29,19 @@ public class MainActivity extends Activity {
 
     /**
      * 返回键交给页面自己处理：先关答题卡，再退回上一级界面；返回 "exit" 时由原生退出。
+     * 注意 app.js 里答题卡抽屉的开合类是 "show"（openSheet 加、closeSheet 去）。
      */
     private static final String BACK_JS =
             "(function(){" +
             "  var sheet=document.querySelector('#sheet');" +
-            "  if(sheet&&sheet.classList.contains('open')){var c=document.querySelector('#btn-sheet-close');if(c){c.click();return 'handled';}}" +
+            "  if(sheet&&sheet.classList.contains('show')){var c=document.querySelector('#btn-sheet-close');if(c){c.click();return 'handled';}}" +
             "  var a=document.querySelector('.screen.active');" +
             "  if(!a) return 'exit';" +
             "  if(a.id==='screen-home') return 'exit';" +
             "  if(a.id==='screen-quiz'){var q=document.querySelector('#btn-quit');if(q){q.click();return 'handled';}return 'exit';}" +
             "  if(a.id==='screen-result'){var h=document.querySelector('#btn-result-back');if(h){h.click();return 'handled';}return 'exit';}" +
             "  if(a.id==='screen-settings'){var b=document.querySelector('#btn-settings-back');if(b){b.click();return 'handled';}return 'exit';}" +
+            "  if(a.id==='screen-paper'){var p=document.querySelector('#btn-paper-back');if(p){p.click();return 'handled';}return 'exit';}" +
             "  return 'exit';" +
             "})()";
 
@@ -73,6 +76,9 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setMediaPlaybackRequiresUserGesture(true);
 
+        // 把版本号暴露给网页，设置页底部显示，方便确认手机上装的是哪一版
+        web.addJavascriptInterface(new VersionBridge(), "QuizApp");
+
         web.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -81,6 +87,18 @@ public class MainActivity extends Activity {
                     return asset(request.getUrl().getPath());
                 }
                 return null;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                injectSafeTop(view);
+                // 有些机型 onPageFinished 时 DOM 还没完全就绪，稍后再注入一次兜底
+                view.postDelayed(new Runnable() {
+                    @Override
+                    public void run() {
+                        injectSafeTop(view);
+                    }
+                }, 400);
             }
         });
 
@@ -140,6 +158,53 @@ public class MainActivity extends Activity {
 
         setContentView(web);
         web.loadUrl(BASE_URL + "index.html");
+    }
+
+    /**
+     * WebView 里 env(safe-area-inset-top) 在绝大多数安卓机上是 0，
+     * 导致顶部工具条（✕ / 计时 / 答题卡）被系统状态栏压住。
+     * 这里把状态栏高度写进 CSS 变量 --safe-top，样式里已有 padding-top: var(--safe-top)。
+     */
+    private void applySafeTop(int px) {
+        if (web == null) return;
+        String value = px + "px";
+        web.evaluateJavascript(
+                "(function(){try{document.documentElement.style.setProperty('--safe-top','" + value + "');}catch(e){}})();",
+                null);
+    }
+
+    private void injectSafeTop(WebView view) {
+        float density = getResources().getDisplayMetrics().density;
+        if (density <= 0) density = 1f;
+
+        // 1) 状态栏高度（物理像素）。status_bar_height 是系统自己用的资源，通常准确；
+        //    个别 ROM 会给垃圾值，超过 40dp 就按 24dp 兜底。
+        int sb = 0;
+        try {
+            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (id > 0) sb = getResources().getDimensionPixelSize(id);
+        } catch (Exception ignored) {
+            sb = 0;
+        }
+        if (sb <= 0 || sb > Math.round(40 * density)) sb = Math.round(24 * density);
+
+        // 2) 自适应：看 WebView 顶边在屏幕上的真实位置。
+        //    - edge-to-edge（顶边贴着屏幕顶，y≈0）：需要补满状态栏高度
+        //    - 系统已经让开状态栏（顶边 y≈状态栏高度）：不用再补
+        //    只补差额，避免出现双倍空白。
+        int webTop = 0;
+        try {
+            int[] loc = new int[2];
+            view.getLocationOnScreen(loc);
+            webTop = Math.max(0, loc[1]);
+        } catch (Exception ignored) {
+            webTop = 0;
+        }
+
+        // 3) 关键：WebView 里 CSS 的 1px 是逻辑像素（= dp），不是物理像素。
+        //    物理像素必须除以 density 再交给 CSS，否则 24dp 会被放大成 72dp。
+        int cssPx = Math.round(Math.max(0, sb - webTop) / density);
+        applySafeTop(cssPx);
     }
 
     /** 把 https://quiz.local/xxx 映射到 APK 内的 assets/xxx。 */
@@ -223,5 +288,13 @@ public class MainActivity extends Activity {
             web = null;
         }
         super.onDestroy();
+    }
+
+    /** 只暴露一个只读的版本号方法，不开放任何文件或系统能力。 */
+    public static class VersionBridge {
+        @JavascriptInterface
+        public String version() {
+            return BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")";
+        }
     }
 }

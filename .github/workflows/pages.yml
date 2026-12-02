@@ -1,0 +1,82 @@
+name: Deploy PWA
+
+# 把 dist/ 里的 PWA 站点发布到 GitHub Pages。
+# iPhone / Android 用浏览器打开这个地址 → 「添加到主屏幕」，就得到一个全屏、
+# 有独立图标、可离线使用的刷题应用。不签名、不过期、不限设备数。
+#
+# 首次使用前：仓库 Settings → Pages → Build and deployment → Source 选
+# 「GitHub Actions」。（私有仓库需要 GitHub Pro/Team 才能开 Pages。）
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'bank.js'
+      - 'store.js'
+      - 'style.css'
+      - 'pwa/**'
+      - '_dist/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装构建依赖
+        working-directory: _dist
+        run: npm install --no-audit --no-fund
+
+      - name: 构建单文件与 PWA 站点
+        run: node _dist/build-dist.js
+
+      - name: 精简站点（只保留 PWA 需要的文件）
+        run: |
+          set -euo pipefail
+          cd dist
+          rm -f 刷题.html 刷题-明文题库.html
+          test -f index.html
+          test -f manifest.webmanifest
+          test -f sw.js
+          test -f icon-180.png
+          ls -la
+
+      - name: 配置 Pages
+        uses: actions/configure-pages@v5
+
+      - name: 上传站点
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 发布
+        id: deployment
+        uses: actions/deploy-pages@v4

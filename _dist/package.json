@@ -1,0 +1,15 @@
+{
+  "name": "quiz-app-dist",
+  "version": "1.0.0",
+  "private": true,
+  "description": "把 quiz-app 打包成单文件 HTML / PWA 静态站点",
+  "scripts": {
+    "build": "node build-dist.js",
+    "build:plain": "node build-dist.js --plain"
+  },
+  "dependencies": {
+    "javascript-obfuscator": "5.9.0",
+    "jsdom": "^30.1.3",
+    "terser": "5.51.2"
+  }
+}

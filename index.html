@@ -4,7 +4,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#3b7ef0">
+<meta name="description" content="离线题库刷题练习，支持专项训练、模拟考试与进度保存">
 <title>刷题练习</title>
+
+<!-- 添加到主屏幕（iOS Safari / Android Chrome）：独立图标、全屏运行 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="刷题">
+<meta name="application-name" content="刷题">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -69,6 +81,18 @@
           <span class="mode-desc">三种题型混合抽取</span>
           <span class="mode-progress" data-progress="random"><b>0</b>/0</span>
         </button>
+        <button class="mode-card" data-mode="case">
+          <span class="mode-icon mode-icon--case">案</span>
+          <span class="mode-name">案例题</span>
+          <span class="mode-desc">案例材料 + 3–4 小题</span>
+          <span class="mode-progress" data-progress="case"><b>0</b>/0</span>
+        </button>
+        <button class="mode-card" data-mode="paper">
+          <span class="mode-icon mode-icon--paper">卷</span>
+          <span class="mode-name">套题模考</span>
+          <span class="mode-desc">按题型配比成套计时</span>
+          <span class="mode-progress mode-progress--tag">模考</span>
+        </button>
         <button class="mode-card mode-card--wide" data-mode="wrong" id="mode-wrong">
           <span class="mode-icon mode-icon--wrong">错</span>
           <span class="mode-copy">
@@ -77,11 +101,25 @@
           </span>
           <span class="mode-count" id="wrong-count">0</span>
         </button>
+        <button class="mode-card mode-card--wide" data-mode="favorite" id="mode-fav">
+          <span class="mode-icon mode-icon--fav">★</span>
+          <span class="mode-copy">
+            <span class="mode-name">我的收藏</span>
+            <span class="mode-desc" id="fav-desc">答题时点右上角星标即可收藏</span>
+          </span>
+          <span class="mode-count" id="fav-count">0</span>
+        </button>
       </div>
 
-      <div class="section-label">
+      <div class="section-label">设置出题模式</div>
+      <div class="seg" id="recite-seg">
+        <button class="seg-btn is-active" data-recite="0">做题模式</button>
+        <button class="seg-btn" data-recite="1">背题模式</button>
+      </div>
+
+      <div class="section-label" id="count-label">
         题目数量
-        <span class="count-hint">可自定义 1 – 100 题</span>
+        <span class="count-hint" id="count-hint">可自定义 1 – 100 题</span>
       </div>
       <div class="count-box">
         <div class="count-row">
@@ -97,6 +135,8 @@
         </div>
       </div>
 
+      <div class="count-all" id="count-all" hidden></div>
+
       <div class="bank-stat" id="bank-stat"></div>
     </div>
 
@@ -105,11 +145,66 @@
     </footer>
   </section>
 
+  <!-- ============ 套题选择页 ============ -->
+  <section id="screen-paper" class="screen">
+    <header class="page-head">
+      <button id="btn-paper-back" class="icon-btn" aria-label="返回">‹</button>
+      <h1>套题模考</h1>
+      <span class="page-head-spacer"></span>
+    </header>
+
+    <div class="paper-scroll">
+      <div class="section-label">内置套卷</div>
+      <div class="paper-list" id="paper-list"></div>
+
+      <div class="section-label" id="my-paper-label">我的套卷<span class="count-hint">保存过的配比，随时再考</span></div>
+      <div class="paper-list" id="my-paper-list"></div>
+
+      <div class="section-label">自定义套卷<span class="count-hint">按题型自由配比</span></div>
+      <div class="paper-custom">
+        <div class="paper-row">
+          <span class="paper-label">题库</span>
+          <select id="paper-bank" class="paper-select"></select>
+        </div>
+        <div class="paper-row">
+          <span class="paper-label">判断题</span>
+          <input type="number" id="paper-judge" class="paper-num" min="0" max="300" step="1" value="0" inputmode="numeric">
+        </div>
+        <div class="paper-row">
+          <span class="paper-label">单选题</span>
+          <input type="number" id="paper-single" class="paper-num" min="0" max="300" step="1" value="0" inputmode="numeric">
+        </div>
+        <div class="paper-row">
+          <span class="paper-label">多选题</span>
+          <input type="number" id="paper-multiple" class="paper-num" min="0" max="300" step="1" value="0" inputmode="numeric">
+        </div>
+        <div class="paper-row">
+          <span class="paper-label">案例题</span>
+          <input type="number" id="paper-case" class="paper-num" min="0" max="60" step="1" value="0" inputmode="numeric">
+        </div>
+        <div class="paper-row">
+          <span class="paper-label">限时（分钟）</span>
+          <input type="number" id="paper-limit" class="paper-num" min="0" max="300" step="5" value="60" inputmode="numeric">
+        </div>
+        <div class="paper-hint" id="paper-hint"></div>
+        <div class="paper-actions">
+          <button id="btn-paper-save" class="btn btn--ghost">保存这套</button>
+          <button id="btn-paper-start" class="btn btn--primary">开始模考</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ============ 答题页 ============ -->
   <section id="screen-quiz" class="screen">
     <header class="quiz-topbar">
       <button id="btn-quit" class="icon-btn" aria-label="退出练习">✕</button>
       <div class="quiz-timer" id="quiz-timer">00:00</div>
+      <button id="btn-fav" class="icon-btn icon-btn--fav" aria-label="收藏本题">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+          <path d="M12 3.6l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 17l-5.2 2.7 1-5.8L3.5 9.8l5.9-.9z"/>
+        </svg>
+      </button>
       <button id="btn-sheet" class="icon-btn" aria-label="答题卡">
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
@@ -127,10 +222,18 @@
     </div>
 
     <main class="quiz-scroll" id="quiz-scroll">
+      <div class="case-box" id="case-box" hidden>
+        <div class="case-head" id="case-head">
+          <span class="case-label">案例材料</span>
+          <span class="case-toggle" id="case-toggle">收起</span>
+        </div>
+        <div class="case-body" id="case-body"></div>
+      </div>
       <div class="q-type-tag" id="q-type-tag">单选题</div>
       <div class="q-stem" id="q-stem"></div>
       <div class="q-options" id="q-options"></div>
       <div class="q-hint" id="q-hint"></div>
+      <div class="q-analysis" id="q-analysis" hidden></div>
     </main>
 
     <footer class="quiz-footer">
@@ -139,22 +242,19 @@
     </footer>
   </section>
 
-  <!-- ============ 结果页 ============ -->
+  <!-- ============ 结果页（练习报告） ============ -->
   <section id="screen-result" class="screen">
     <header class="result-head">
       <button id="btn-result-back" class="icon-btn result-back" aria-label="返回">‹</button>
-      <div class="result-score">
-        <span id="result-correct">0</span><span class="result-score-total">/<span id="result-total">0</span></span>
-      </div>
-      <div class="result-meta">
-        <span>正确率 <b id="result-rate">0%</b></span>
-        <span class="dot">·</span>
-        <span>用时 <b id="result-time">00:00</b></span>
-      </div>
-      <div class="result-wrong-note" id="result-wrong-note" hidden></div>
+      <h1 class="result-title">练习报告</h1>
     </header>
 
     <main class="result-scroll" id="result-list"></main>
+
+    <footer class="result-foot">
+      <button id="btn-all-ana" class="btn btn--ghost">全部解析</button>
+      <button id="btn-wrong-ana" class="btn btn--primary">错题解析</button>
+    </footer>
   </section>
 
   <!-- ============ 设置页 ============ -->
@@ -218,8 +318,10 @@
         所有数据保存在本机浏览器（localStorage），清除浏览器数据会一并清空。
       </div>
 
+      <div class="app-version" id="app-version" hidden></div>
+
       <!-- ▼▼ 作者署名水印：把下面这行的 YOUR_NAME 换成你的名字即可 ▼▼ -->
-      <div class="watermark">by zyyjxy</div>
+      <div class="watermark">by 狱长</div>
       <!-- ▲▲ 只改上面这一处，其余不用动 ▲▲ -->
 
     </main>
@@ -249,5 +351,19 @@
 <script src="bank.js"></script>
 <script src="store.js"></script>
 <script src="app.js"></script>
+<script>
+/* PWA 离线缓存：只在真正通过 http(s) 托管的网页里注册。
+   原生壳（iOS 127.0.0.1、Android quiz.local）走各自的本地方案，
+   不注册 SW，免得缓存和壳的更新互相打架。 */
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  var host = location.hostname;
+  if (host === '127.0.0.1' || host === 'localhost' || host === 'quiz.local') return;
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+})();
+</script>
 </body>
 </html>

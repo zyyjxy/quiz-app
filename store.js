@@ -15,10 +15,13 @@
     history:  'quiz.history.v2',
     settings: 'quiz.settings.v2',
     wrong:    'quiz.wrong.v2',
-    resume:   'quiz.resume.v2'
+    favorites:'quiz.favorites.v2',
+    resume:   'quiz.resume.v2',
+    papers:   'quiz.papers.v2'
   };
 
   var MAX_HISTORY = 200;
+  var MAX_PAPERS = 40;
 
   /* ---------------- 基础读写 ---------------- */
 
@@ -138,27 +141,82 @@
   }
 
   /* ---------------- 题库 ----------------
-   * 内置题库直接取自 bank.js 的 window.QUESTION_BANK，常驻内存、不写 localStorage；
+   * 内置题库直接取自 bank.js 的 window.BUILTIN_BANKS（数组），常驻内存、不写 localStorage；
    * localStorage 只保存用户自己导入的题库。
+   * 兼容旧版：若没有 BUILTIN_BANKS，则退回单个 window.QUESTION_BANK。
    * -------------------------------------------- */
   var BUILTIN_ID = 'builtin';
-  var BUILTIN_NAME = '内置示例题库';
-  var BUILTIN_STAMP = '示例';
+  var BUILTIN_NAME = '2026.10-11业务练兵';
+  var BUILTIN_STAMP = '2026.10-11';
   var _builtinCache = null;
 
-  function builtinBank() {
+  /** 规范化案例数组：给每个小题挂上案例正文、序号、所属题库。 */
+  function normalizeCases(list, bankId) {
+    if (!Array.isArray(list)) return [];
+    var out = [];
+    list.forEach(function (c, ci) {
+      if (!c || !Array.isArray(c.questions) || !c.questions.length) return;
+      var qs = normalizeQuestions(c.questions);
+      var cid = c.id || ('case-' + ci);
+      var body = c.body || '';
+      var tag = c.tag || '';
+      qs.forEach(function (q, i) {
+        q._bank = bankId;
+        q.caseId = cid;
+        q.caseBody = body;
+        q.caseTag = tag;
+        q.caseIndex = i + 1;
+        q.caseTotal = qs.length;
+      });
+      out.push({ id: cid, tag: tag, body: body, questions: qs });
+    });
+    return out;
+  }
+
+  /** 返回内置题库数组（已缓存）。没有内置题库时返回空数组。 */
+  function builtinBanks() {
     if (_builtinCache) return _builtinCache;
-    var src = global.QUESTION_BANK || [];
-    if (!src.length) return null;
-    _builtinCache = {
-      id: BUILTIN_ID,
-      name: BUILTIN_NAME,
-      builtin: true,
-      stamp: BUILTIN_STAMP,
-      importedAt: 0,
-      questions: normalizeQuestions(src)
-    };
+
+    var list = [];
+
+    if (Array.isArray(global.BUILTIN_BANKS) && global.BUILTIN_BANKS.length) {
+      global.BUILTIN_BANKS.forEach(function (raw, i) {
+        if (!raw || !raw.questions || !raw.questions.length) return;
+        var bid = raw.id || (i === 0 ? BUILTIN_ID : 'builtin-' + i);
+        list.push({
+          id: bid,
+          name: raw.name || ('内置题库 ' + (i + 1)),
+          builtin: true,
+          stamp: raw.stamp || '',
+          importedAt: 0,
+          questions: normalizeQuestions(raw.questions),
+          cases: normalizeCases(raw.cases, bid)
+        });
+      });
+    } else if (global.QUESTION_BANK && global.QUESTION_BANK.length) {
+      list.push({
+        id: BUILTIN_ID,
+        name: BUILTIN_NAME,
+        builtin: true,
+        stamp: BUILTIN_STAMP,
+        importedAt: 0,
+        questions: normalizeQuestions(global.QUESTION_BANK),
+        cases: []
+      });
+    }
+
+    _builtinCache = list;
     return _builtinCache;
+  }
+
+  /** 第一个内置题库（兼容旧调用点）。 */
+  function builtinBank() {
+    var all = builtinBanks();
+    return all.length ? all[0] : null;
+  }
+
+  function isBuiltinId(id) {
+    return builtinBanks().some(function (b) { return b.id === id; });
   }
 
   /* 清理指向「已不存在的题库 / 已不存在的题目」的记录。
@@ -172,6 +230,9 @@
       if (!x || !x.id) return;
       var set = {};
       (x.questions || []).forEach(function (q) { if (q && q.id) set[q.id] = 1; });
+      (x.cases || []).forEach(function (c) {
+        (c.questions || []).forEach(function (q) { if (q && q.id) set[q.id] = 1; });
+      });
       bankMap[x.id] = set;
     });
 
@@ -197,6 +258,12 @@
       var w2 = w.filter(alive);
       if (w2.length !== w.length) write(K.wrong, w2);
     }
+
+    var fav = read(K.favorites, null);
+    if (Array.isArray(fav) && fav.length) {
+      var f2 = fav.filter(alive);
+      if (f2.length !== fav.length) write(K.favorites, f2);
+    }
   }
 
   var _pruned = false;
@@ -205,31 +272,33 @@
     var list = read(K.banks, []);
     if (!Array.isArray(list)) list = [];
 
-    var b = builtinBank();
+    var builtins = builtinBanks();
 
     /* 清掉历史遗留：
-     *   1) 旧版把内置题库也落了盘（id 相同）
+     *   1) 旧版把内置题库也落了盘（id 与某个内置题库相同）
      *   2) 用户装过 20 题示例题库
-     *   3) 用户之前手工导入过同一份 1000 题，与内置题库重复
+     *   3) 用户之前手工导入过同一份题库，与某个内置题库题目集合完全相同
      */
-    var idSet = null;
-    if (b && b.questions.length) {
-      idSet = {};
-      b.questions.forEach(function (q) { idSet[q.id] = 1; });
-    }
+    var idSets = builtins.map(function (b) {
+      var set = {};
+      b.questions.forEach(function (q) { set[q.id] = 1; });
+      return { size: b.questions.length, set: set };
+    });
 
     var kept = list.filter(function (x) {
-      if (!x || x.id === BUILTIN_ID || x.name === '示例题库') return false;
-      if (idSet && Array.isArray(x.questions) &&
-          x.questions.length === b.questions.length &&
-          x.questions.every(function (q) { return idSet[q.id]; })) {
-        return false;
+      if (!x || isBuiltinId(x.id) || x.name === '示例题库') return false;
+      if (Array.isArray(x.questions) && x.questions.length) {
+        var dup = idSets.some(function (s) {
+          return s.size === x.questions.length &&
+                 x.questions.every(function (q) { return s.set[q.id]; });
+        });
+        if (dup) return false;
       }
       return true;
     });
     if (kept.length !== list.length) write(K.banks, kept);
 
-    var all = b ? [b].concat(kept) : kept;
+    var all = builtins.concat(kept);
 
     if (!_pruned) {
       _pruned = true;
@@ -343,7 +412,7 @@
   }
 
   /* ---------------- 设置 ---------------- */
-  var DEFAULT_SETTINGS = { autoNext: true, swipe: true, autoNextDelay: 120 };
+  var DEFAULT_SETTINGS = { autoNext: true, swipe: true, autoNextDelay: 120, recite: false };
 
   function settings() {
     var s = read(K.settings, null);
@@ -353,7 +422,8 @@
     return {
       autoNext: s.autoNext !== false,
       swipe: s.swipe !== false,
-      autoNextDelay: delay
+      autoNextDelay: delay,
+      recite: s.recite === true
     };
   }
 
@@ -370,6 +440,84 @@
     return Array.isArray(w) ? w : [];
   }
   function setWrong(arr) { write(K.wrong, arr); return arr; }
+
+  /* ---------------- 收藏 ---------------- */
+  function favorites() {
+    var f = read(K.favorites, []);
+    return Array.isArray(f) ? f : [];
+  }
+  function setFavorites(arr) { write(K.favorites, arr); return arr; }
+
+  function isFavorite(q) {
+    if (!q) return false;
+    return favorites().indexOf((q._bank || 'builtin') + '::' + q.id) >= 0;
+  }
+
+  /** 返回 true 表示收藏成功，false 表示取消收藏。 */
+  function toggleFavorite(q) {
+    if (!q) return false;
+    var key = (q._bank || 'builtin') + '::' + q.id;
+    var arr = favorites();
+    var at = arr.indexOf(key);
+    if (at >= 0) { arr.splice(at, 1); setFavorites(arr); return false; }
+    arr.push(key);
+    setFavorites(arr);
+    return true;
+  }
+
+  /* ---------------- 自定义套卷 ---------------- */
+  function num(v) {
+    var n = Math.round(Number(v));
+    return (isFinite(n) && n > 0) ? n : 0;
+  }
+
+  function customPapers() {
+    var list = read(K.papers, []);
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (p) { return p && p.id && p.counts; });
+  }
+
+  function setCustomPapers(list) {
+    var arr = (Array.isArray(list) ? list : []).slice(0, MAX_PAPERS);
+    write(K.papers, arr);
+    return arr;
+  }
+
+  /**
+   * 保存（或按 id 覆盖）一套自定义套卷，返回最新列表。
+   * rec: { id?, name, bankId, counts:{judge,single,multiple,cases}, limit }
+   */
+  function saveCustomPaper(rec) {
+    if (!rec || !rec.counts) return customPapers();
+    var c = rec.counts;
+    var item = {
+      id: rec.id || uid(),
+      name: String(rec.name || '自定义套卷').trim().slice(0, 40) || '自定义套卷',
+      bankId: String(rec.bankId || ''),
+      counts: {
+        judge: num(c.judge),
+        single: num(c.single),
+        multiple: num(c.multiple),
+        cases: num(c.cases)
+      },
+      limit: num(rec.limit),
+      at: Date.now()
+    };
+    var total = item.counts.judge + item.counts.single + item.counts.multiple + item.counts.cases;
+    if (!total) return customPapers();
+    var list = customPapers();
+    var at = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === item.id) { at = i; break; }
+    }
+    if (at >= 0) list[at] = item;
+    else list.unshift(item);
+    return setCustomPapers(list);
+  }
+
+  function removeCustomPaper(id) {
+    return setCustomPapers(customPapers().filter(function (p) { return p.id !== id; }));
+  }
 
   /* ---------------- 断点续做 ---------------- */
   function resume() { return read(K.resume, null); }
@@ -401,7 +549,7 @@
       return b;
     },
     removeBank: function (id) {
-      if (id === BUILTIN_ID) return seedBuiltin();
+      if (isBuiltinId(id)) return seedBuiltin();
       var banks = read(K.banks, []);
       if (!Array.isArray(banks)) banks = [];
       banks = banks.filter(function (b) { return b.id !== id; });
@@ -412,7 +560,7 @@
       return seedBuiltin();
     },
     renameBank: function (id, name) {
-      if (id === BUILTIN_ID) return seedBuiltin();
+      if (isBuiltinId(id)) return seedBuiltin();
       var banks = read(K.banks, []);
       if (!Array.isArray(banks)) banks = [];
       banks.forEach(function (b) { if (b.id === id) b.name = name; });
@@ -437,6 +585,19 @@
       return out;
     },
 
+    /** 选中题库里的全部案例（每个案例含 3–4 个小题，小题已带 caseBody / caseIndex）。 */
+    activeCases: function () {
+      var sel = selectedIds();
+      var out = [];
+      seedBuiltin().forEach(function (b) {
+        if (sel.indexOf(b.id) < 0) return;
+        (b.cases || []).forEach(function (c) {
+          out.push({ id: c.id, tag: c.tag, body: c.body, questions: c.questions });
+        });
+      });
+      return out;
+    },
+
     /** 按题库 id + 题目 id 找回题目（练习历史回看用）；找不到返回 null。 */
     findQuestion: function (bankId, qid) {
       var hit = null;
@@ -449,6 +610,18 @@
             copy._bank = b.id;
             hit = copy;
           }
+        });
+        if (hit) return;
+        (b.cases || []).forEach(function (c) {
+          if (hit) return;
+          c.questions.forEach(function (q) {
+            if (!hit && q.id === qid) {
+              var copy = {};
+              for (var k in q) if (Object.prototype.hasOwnProperty.call(q, k)) copy[k] = q[k];
+              copy._bank = b.id;
+              hit = copy;
+            }
+          });
         });
       });
       return hit;
@@ -477,6 +650,15 @@
 
     wrong: wrong,
     setWrong: setWrong,
+
+    favorites: favorites,
+    setFavorites: setFavorites,
+    isFavorite: isFavorite,
+    toggleFavorite: toggleFavorite,
+
+    customPapers: customPapers,
+    saveCustomPaper: saveCustomPaper,
+    removeCustomPaper: removeCustomPaper,
 
     resume: resume,
     saveResume: saveResume,
